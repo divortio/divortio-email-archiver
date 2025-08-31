@@ -1,0 +1,31 @@
+name = "email-archiver"
+main = "src/worker/src/index.mjs"
+compatibility_date = "2025-08-21"
+
+minify = true
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = true
+head_sampling = 1.0
+
+
+[[d1_databases]]
+binding = "D1_DB"
+database_name = "email-db"
+database_id = "<your-database-id>" # IMPORTANT: Replace with your D1 DB ID
+
+[[r2_buckets]]
+binding = "R2_ARCHIVE"
+bucket_name = "email-archive"
+
+[[queues]]
+binding = "EMAIL_QUEUE"
+queue_name = "email-processing-queue"
+# NOTE: This worker is a PRODUCER only for its own queue.
+# It does NOT have a consumer defined here. The consumption logic is
+# part of the same worker's code.
+
+[vars]
+TIMEZONE = "America/New_York"

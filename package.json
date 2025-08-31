@@ -1,0 +1,18 @@
+{
+  "name": "email-archiver",
+  "version": "1.0.0",
+  "main": "src/index.mjs",
+  "private": true,
+  "description": "A self-contained Cloudflare Worker for ingesting and archiving emails to D1 & R2.",
+  "scripts": {
+    "deploy": "wrangler d1 migrations apply email-db && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20240725.0",
+    "wrangler": "^4.31.0"
+  },
+  "dependencies": {
+    "date-fns-tz": "^3.1.3",
+    "postal-mime": "^2.1.0"
+  }
+}
