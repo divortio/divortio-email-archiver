@@ -5,7 +5,7 @@
 
 import {PostalMime} from "postal-mime";
 import {formatInTimeZone} from 'date-fns-tz';
-import {pushID} from './src/pushID.mjs';
+import {pushID} from '/src/pushID.mjs';
 
 /**
  * @typedef {import('@cloudflare/workers-types').D1Database} D1Database
