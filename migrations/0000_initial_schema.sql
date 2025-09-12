@@ -2,6 +2,7 @@
  * D1 Database Schema V1 for the Email Archiver
  */
 
+DROP TABLE IF EXISTS email_artifacts;
 DROP TABLE IF EXISTS r2_objects;
 DROP TABLE IF EXISTS attachments;
 DROP TABLE IF EXISTS emails;
@@ -89,6 +90,17 @@ CREATE TABLE r2_objects
             ON DELETE CASCADE
     );
 
+CREATE TABLE email_artifacts
+    (
+        id                        TEXT
+            PRIMARY KEY, email_id TEXT NOT NULL, type TEXT NOT NULL,          -- e.g., 'PDF'
+        r2_key                    TEXT NOT NULL, created_at INTEGER NOT NULL, -- Unix timestamp (ms)
+        FOREIGN KEY (email_id)
+            REFERENCES emails (id)
+            ON DELETE CASCADE
+    );
+
 CREATE INDEX IF NOT EXISTS idx_emails_original_from ON emails (original_from);
 CREATE INDEX IF NOT EXISTS idx_emails_original_unix_seconds ON emails (original_unix_seconds);
 CREATE INDEX IF NOT EXISTS idx_attachments_email_id ON attachments (email_id);
+CREATE INDEX IF NOT EXISTS idx_email_artifacts_email_id ON email_artifacts (email_id);

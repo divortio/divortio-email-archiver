@@ -1,9 +1,10 @@
 # Email Archiver Worker
 
 This repository contains a complete, production-grade Cloudflare Worker for archiving emails. It is designed to be a
-highly reliable, self-contained system.
+highly reliable, self-contained system that acts as the single source of truth for all incoming email data and its
+primary artifacts.
 
-## Features
+## ## Features
 
 * **Reliable Ingestion**: Uses Cloudflare Queues to ensure no email is lost during processing.
 * **Intelligent Forwarding Detection**: Intelligently parses both `.eml` attachments and quoted text to correctly
@@ -12,23 +13,25 @@ highly reliable, self-contained system.
   and filterable tags.
 * **Rich Data Archival**: Stores the raw email, individual attachments in R2, and detailed metadata in a D1 SQL
   database.
-* **Sortable R2 Storage**: Uses a time-prefixed, parseable filename structure in R2, making files chronologically
-  sortable by name.
+* **PDF Artifact Generation**: Immediately after archiving, it uses the Cloudflare Headless Browser to render a
+  high-fidelity PDF of the email, which is then also stored in R2.
+* **Sortable R2 Storage**: Uses a time-prefixed, parseable filename structure in R2, making all files (emails,
+  attachments, and PDFs) chronologically sortable by name.
 * **Deterministic IDs**: Uses a time-sortable, content-hashed ID generation library (`pushID`) to create stable, unique
   identifiers for all records.
 
 ---
 
-## Setup & Deployment
+## ## Setup & Deployment
 
 This project is designed for a fast, automated setup and deployment process directly from your command line
 using `wrangler`.
 
-### Part 1: Prerequisites
+### ### Part 1: Prerequisites
 
 1. **Clone this Repository**:
    ```sh
-   git clone <your-repository-url>
+   git clone [https://github.com/divortio/email-archiver](https://github.com/divortio/email-archiver)
    cd email-archiver
    ```
 
@@ -37,7 +40,7 @@ using `wrangler`.
    npm install
    ```
 
-### Part 2: Create Cloudflare Resources
+### ### Part 2: Create Cloudflare Resources
 
 Run these commands from your local machine to create the necessary infrastructure.
 
@@ -52,7 +55,7 @@ Run these commands from your local machine to create the necessary infrastructur
    wrangler queues create email-processing-queue
    ```
 
-### Part 3: Configuration and Deployment
+### ### Part 3: Configuration and Deployment
 
 1. **Configure `wrangler.toml`**:
    Open the `wrangler.toml` file and replace the placeholder `<your-database-id>` with the actual ID of the `email-db`
@@ -64,7 +67,7 @@ Run these commands from your local machine to create the necessary infrastructur
    npm run deploy
    ```
 
-### Part 4: Enable Email Routing
+### ### Part 4: Enable Email Routing
 
 1. In the Cloudflare Dashboard, go to your domain -> **Email** -> **Email Routing**.
 2. Create a route for a custom address (e.g., `archive@yourdomain.com`). This will automatically handle subaddresses.

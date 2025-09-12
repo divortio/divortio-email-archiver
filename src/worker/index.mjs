@@ -1,17 +1,18 @@
 /**
- * @file Cloudflare Worker for ingesting and archiving emails.
- * @version 1.2.0
+ * @file Cloudflare Worker for ingesting, archiving, and generating artifacts for emails.
+ * @version 2.0.0
  */
 
 import {PostalMime} from "postal-mime";
 import {formatInTimeZone} from 'date-fns-tz';
-import {pushID} from './pushID.mjs';
+import {pushID} from './src/pushID.mjs';
 
 /**
  * @typedef {import('@cloudflare/workers-types').D1Database} D1Database
  * @typedef {import('@cloudflare/workers-types').R2Bucket} R2Bucket
  * @typedef {import('@cloudflare/workers-types').Queue} Queue
  * @typedef {import('@cloudflare/workers-types').D1PreparedStatement} D1PreparedStatement
+ * @typedef {import('@cloudflare/workers-types').Browser} Browser
  */
 
 /**
@@ -19,6 +20,7 @@ import {pushID} from './pushID.mjs';
  * @property {D1Database} D1_DB
  * @property {R2Bucket} R2_ARCHIVE
  * @property {Queue} EMAIL_QUEUE
+ * @property {Browser} BROWSER
  * @property {string} TIMEZONE
  */
 
@@ -178,6 +180,31 @@ async function processSingleAttachment(attachment, emailRecordId, originalAtDate
     return {filename: originalFilename, size: attachmentSize, d1Statements};
 }
 
+/**
+ * Renders a rich HTML document for PDF generation.
+ * @param {object} emailData
+ * @param {Array<object>} attachments
+ * @param {Env} env
+ * @returns {string}
+ */
+function buildPdfHtml(emailData, attachments, env) {
+    const title = `${emailData.tags_str || 'EMAIL'}: ${emailData.original_subject || '(No Subject)'}`;
+    let html = `
+        <div style="font-family: sans-serif; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin-bottom: 24px;">
+            <h2 style="margin-top: 0; margin-bottom: 12px; color: #111827;">${title}</h2>
+            <table style="width: 100%; font-size: 14px; border-collapse: collapse;">
+                <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px 0; color: #6b7280; font-weight: 500; width: 100px;">Subject</td><td style="padding: 8px 0;">${emailData.original_subject || '(No Subject)'}</td></tr>
+                <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px 0; color: #6b7280; font-weight: 500;">From</td><td style="padding: 8px 0;"><code>${emailData.original_from}</code></td></tr>
+                <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px 0; color: #6b7280; font-weight: 500;">To</td><td style="padding: 8px 0;"><code>${emailData.original_to || 'N/A'}</code></td></tr>
+                <tr style="border-bottom: 1px solid #f3f4f6;"><td style="padding: 8px 0; color: #6b7280; font-weight: 500;">Type</td><td style="padding: 8px 0;">${emailData.is_forwarded ? `Forwarded by <code>${emailData.forwarder_address}</code>` : 'Direct'}</td></tr>
+            </table>
+        </div>
+        <hr>
+    `;
+    html += emailData.html_body || `<pre>${emailData.text_body || ''}</pre>`;
+    return html;
+}
+
 export default {
     /**
      * @param {import('@cloudflare/workers-types').EmailMessage} message
@@ -199,6 +226,8 @@ export default {
     async queue(batch, env) {
         for (const message of batch.messages) {
             const processedAtDate = new Date();
+            let emailRecordId; // Define here to be accessible in catch block
+
             try {
                 const {forwarder, worker, raw} = message.body;
                 const {subaddress, tagsStr} = utils.parseSubaddress(worker);
@@ -209,7 +238,7 @@ export default {
 
                 const originalAtDate = sourceEmail.headers.date ? new Date(sourceEmail.headers.date) : processedAtDate;
 
-                const emailRecordId = pushID.newHashID({
+                emailRecordId = pushID.newHashID({
                     time: originalAtDate,
                     data: sourceEmail.html || sourceEmail.text
                 });
@@ -239,33 +268,63 @@ export default {
                 const forwardedDateFields = utils.formatDateTime(forwardedAtDate, env.TIMEZONE);
 
                 const {headers, text, html} = sourceEmail;
+                const emailDataForDb = {
+                    id: emailRecordId,
+                    message_id: headers.messageId || null,
+                    raw_r2_key: rawEmailR2Key,
+                    original_from: headers.from?.text,
+                    original_to: headers.to?.text,
+                    original_subject: headers.subject,
+                    original_date_et: originalDateFields.date_et,
+                    original_timestamp_et: originalDateFields.timestamp_et,
+                    original_unix_seconds: originalDateFields.unix_seconds,
+                    processed_date_et: processedDateFields.date_et,
+                    processed_timestamp_et: processedDateFields.timestamp_et,
+                    processed_unix_seconds: processedDateFields.unix_seconds,
+                    forwarded_date_et: forwardedDateFields.date_et,
+                    forwarded_timestamp_et: forwardedDateFields.timestamp_et,
+                    forwarded_unix_seconds: forwardedDateFields.unix_seconds,
+                    text_body: text,
+                    html_body: html,
+                    forwarder_address: forwarder,
+                    worker_address: worker,
+                    subaddress: subaddress,
+                    tags_str: tagsStr,
+                    is_forwarded: isForwarded ? 1 : 0,
+                    email_size_bytes: raw.byteLength,
+                    has_attachments: processedAttachments.length > 0 ? 1 : 0,
+                    attachment_count: processedAttachments.length,
+                    total_attachment_size_bytes: totalAttachmentSizeBytes,
+                    attachment_filenames: JSON.stringify(attachmentFilenames)
+                };
+
                 const emailInsertStmt = env.D1_DB.prepare(
-                    `INSERT INTO
-                         emails (id, message_id, raw_r2_key, original_from, original_to, original_subject,
-                                 original_date_et, original_timestamp_et, original_unix_seconds, processed_date_et,
-                                 processed_timestamp_et, processed_unix_seconds, forwarded_date_et,
-                                 forwarded_timestamp_et, forwarded_unix_seconds, text_body, html_body,
-                                 forwarder_address, worker_address, subaddress, tags_str, is_forwarded,
-                                 email_size_bytes, has_attachments, attachment_count, total_attachment_size_bytes,
-                                 attachment_filenames)
-                         VALUES
-                         (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-                ).bind(
-                    emailRecordId, headers.messageId || null, rawEmailR2Key, headers.from?.text, headers.to?.text, headers.subject,
-                    originalDateFields.date_et, originalDateFields.timestamp_et, originalDateFields.unix_seconds,
-                    processedDateFields.date_et, processedDateFields.timestamp_et, processedDateFields.unix_seconds,
-                    forwardedDateFields.date_et, forwardedDateFields.timestamp_et, forwardedDateFields.unix_seconds,
-                    text, html, forwarder, worker, subaddress, tagsStr, isForwarded ? 1 : 0, raw.byteLength,
-                    processedAttachments.length > 0 ? 1 : 0, processedAttachments.length, totalAttachmentSizeBytes, JSON.stringify(attachmentFilenames)
-                );
+                    `INSERT INTO emails (id, message_id, raw_r2_key, original_from, original_to, original_subject, original_date_et, original_timestamp_et, original_unix_seconds, processed_date_et, processed_timestamp_et, processed_unix_seconds, forwarded_date_et, forwarded_timestamp_et, forwarded_unix_seconds, text_body, html_body, forwarder_address, worker_address, subaddress, tags_str, is_forwarded, email_size_bytes, has_attachments, attachment_count, total_attachment_size_bytes, attachment_filenames)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                ).bind(...Object.values(emailDataForDb));
                 d1Statements.unshift(emailInsertStmt);
 
                 await env.D1_DB.batch(d1Statements);
+
+                // --- PDF Generation ---
+                const pdfHtml = buildPdfHtml(emailDataForDb, processedAttachments, env);
+                const pdfBuffer = await env.BROWSER.print(
+                    {url: `data:text/html,${encodeURIComponent(pdfHtml)}`},
+                    {format: 'Letter', margin: {top: '0.5in', bottom: '0.5in', left: '0.5in', right: '0.5in'}}
+                );
+                const pdfR2Key = rawEmailR2Key.replace('.eml', '.pdf');
+                await env.R2_ARCHIVE.put(pdfR2Key, pdfBuffer, {httpMetadata: {contentType: 'application/pdf'}});
+
+                await env.D1_DB.prepare(
+                    `INSERT INTO email_artifacts (id, email_id, type, r2_key, created_at) VALUES (?, ?, ?, ?, ?)`
+                ).bind(pushID.new(), emailRecordId, 'PDF', pdfR2Key, Date.now()).run();
+
                 message.ack();
 
             } catch (error) {
-                console.error("Fatal error during email archival:", error);
-                message.retry({delaySeconds: 60});
+                console.error(`Fatal error during email archival for message. Email ID (if generated): ${emailRecordId}.`, error);
+                // For a fatal error, we acknowledge to prevent retries and send to DLQ.
+                message.ack();
             }
         }
     },

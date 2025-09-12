@@ -3,11 +3,11 @@
  */
 
 DROP TABLE IF EXISTS email_artifacts;
-DROP TABLE IF EXISTS r2_objects;
-DROP TABLE IF EXISTS attachments;
-DROP TABLE IF EXISTS emails;
+DROP TABLE IF EXISTS r2_email_objects;
+DROP TABLE IF EXISTS email_attachments;
+DROP TABLE IF EXISTS email_archive;
 
-CREATE TABLE emails
+CREATE TABLE email_archive
     (
         id                          TEXT
             PRIMARY KEY,
@@ -39,7 +39,7 @@ CREATE TABLE emails
         attachment_filenames        TEXT
     );
 
-CREATE TABLE attachments
+CREATE TABLE email_attachments
     (
         id                        TEXT
             PRIMARY KEY,
@@ -55,11 +55,11 @@ CREATE TABLE attachments
         sent_timestamp_et         TEXT,
         sent_unix_seconds         INTEGER,
         FOREIGN KEY (email_id)
-            REFERENCES emails (id)
+            REFERENCES email_archive (id)
             ON DELETE CASCADE
     );
 
-CREATE TABLE r2_objects
+CREATE TABLE r2_email_objects
     (
         key                            TEXT
             PRIMARY KEY,
@@ -83,10 +83,10 @@ CREATE TABLE r2_objects
         http_metadata                  TEXT,
         custom_metadata                TEXT,
         FOREIGN KEY (email_id)
-            REFERENCES emails (id)
+            REFERENCES email_archive (id)
             ON DELETE CASCADE,
         FOREIGN KEY (attachment_id)
-            REFERENCES attachments (id)
+            REFERENCES email_attachments (id)
             ON DELETE CASCADE
     );
 
@@ -96,11 +96,11 @@ CREATE TABLE email_artifacts
             PRIMARY KEY, email_id TEXT NOT NULL, type TEXT NOT NULL,          -- e.g., 'PDF'
         r2_key                    TEXT NOT NULL, created_at INTEGER NOT NULL, -- Unix timestamp (ms)
         FOREIGN KEY (email_id)
-            REFERENCES emails (id)
+            REFERENCES email_archive (id)
             ON DELETE CASCADE
     );
 
-CREATE INDEX IF NOT EXISTS idx_emails_original_from ON emails (original_from);
-CREATE INDEX IF NOT EXISTS idx_emails_original_unix_seconds ON emails (original_unix_seconds);
-CREATE INDEX IF NOT EXISTS idx_attachments_email_id ON attachments (email_id);
+CREATE INDEX IF NOT EXISTS idx_email_archive_original_from ON email_archive (original_from);
+CREATE INDEX IF NOT EXISTS idx_email_archive_original_unix_seconds ON email_archive (original_unix_seconds);
+CREATE INDEX IF NOT EXISTS idx_email_attachments_email_id ON email_attachments (email_id);
 CREATE INDEX IF NOT EXISTS idx_email_artifacts_email_id ON email_artifacts (email_id);

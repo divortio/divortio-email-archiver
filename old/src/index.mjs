@@ -155,7 +155,7 @@ async function processSingleAttachment(attachment, emailRecordId, originalAtDate
     const sentDateFields = utils.formatDateTime(originalAtDate, env.TIMEZONE);
 
     d1Statements.push(env.D1_DB.prepare(
-        `INSERT INTO attachments (id, email_id, r2_key, filename, content_type, content_id, size_bytes, file_extension, sha256_hash, sent_date_et, sent_timestamp_et, sent_unix_seconds)
+        `INSERT INTO email_attachments (id, email_id, r2_key, filename, content_type, content_id, size_bytes, file_extension, sha256_hash, sent_date_et, sent_timestamp_et, sent_unix_seconds)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
         attachmentId, emailRecordId, attachmentR2Key, originalFilename, attachment.mimeType,
@@ -165,7 +165,7 @@ async function processSingleAttachment(attachment, emailRecordId, originalAtDate
 
     const uploadedDateFields = utils.formatDateTime(r2Object.uploaded, env.TIMEZONE);
     d1Statements.push(env.D1_DB.prepare(
-        `INSERT INTO r2_objects (key, attachment_id, email_id, filename, content_type, content_id, size_bytes, file_extension, sha256_hash, sent_date_et, sent_timestamp_et, sent_unix_seconds, version, etag, http_etag, uploaded_date_et, uploaded_timestamp_et, uploaded_unix_seconds, http_metadata, custom_metadata)
+        `INSERT INTO r2_email_objects (key, attachment_id, email_id, filename, content_type, content_id, size_bytes, file_extension, sha256_hash, sent_date_et, sent_timestamp_et, sent_unix_seconds, version, etag, http_etag, uploaded_date_et, uploaded_timestamp_et, uploaded_unix_seconds, http_metadata, custom_metadata)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
         r2Object.key, attachmentId, emailRecordId, originalFilename, attachment.mimeType, attachment.contentId || null, attachmentSize, extension, sha256_hash,
@@ -241,7 +241,7 @@ export default {
                 const {headers, text, html} = sourceEmail;
                 const emailInsertStmt = env.D1_DB.prepare(
                     `INSERT INTO
-                         emails (id, message_id, raw_r2_key, original_from, original_to, original_subject,
+                         email_archive (id, message_id, raw_r2_key, original_from, original_to, original_subject,
                                  original_date_et, original_timestamp_et, original_unix_seconds, processed_date_et,
                                  processed_timestamp_et, processed_unix_seconds, forwarded_date_et,
                                  forwarded_timestamp_et, forwarded_unix_seconds, text_body, html_body,

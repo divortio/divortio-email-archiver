@@ -2,6 +2,18 @@ name = "email-archiver"
 main = "src/worker/src/index.mjs"
 compatibility_date = "2025-08-21"
 
+compatibility_flags = [
+    "queue_consumer_no_wait_for_wait_until",
+"set_forwardable_email_full_headers",
+    "set_event_target_this",
+    "enable_nodejs_http_modules",
+    "enable_nodejs_http_server_modules",
+    "nodejs_compat",
+    "nodejs_als"
+
+]
+
+upload_source_maps = true
 minify = true
 workers_dev = false
 preview_urls = false
@@ -29,3 +41,4 @@ queue_name = "email-processing-queue"
 
 [vars]
 TIMEZONE = "America/New_York"
+
